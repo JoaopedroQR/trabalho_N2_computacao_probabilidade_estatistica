@@ -136,6 +136,11 @@
   @media (max-width:520px) { .rk { grid-template-columns:110px 1fr 46px; } }
   .rk .bar { height:10px; background:var(--field); border-radius:99px; overflow:hidden; } .rk .bar i { display:block; height:100%; background:var(--accent); border-radius:99px; }
   .rk b { font-weight:600; } .rk .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  .lh { display:flex; align-items:center; gap:8px; }
+  .q { width:26px; height:26px; padding:0; border-radius:50%; font-size:.8rem; line-height:1; color:var(--muted); flex:none; }
+  .q[aria-expanded="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .tip { background:var(--field); border-left:3px solid var(--accent); border-radius:8px; padding:10px 12px; font-size:.84rem; margin:6px 0 4px; }
+  .tip[hidden] { display:none; } .tip p { margin:0 0 6px; } .tip p:last-child { margin:0; }
   #cl-out { display:none; }
   .muted { color:var(--muted); margin:0; font-size:.92rem; }
 
@@ -286,15 +291,40 @@
   });
   syncTheme();
 
+  const TIPS = {
+    restingBP: "<p><b>Pressão sistólica</b> é o número maior da pressão arterial (o “12” de “12 por 8”). Aqui ela é medida com a pessoa em repouso. Até cerca de 120 mm Hg costuma ser considerada normal.</p>",
+    cholesterol: "<p><b>Colesterol</b> é uma gordura presente no sangue, medida em exame de sangue. Se o exame não foi feito, informe 0.</p>",
+    fastingBS: "<p><b>Glicemia em jejum</b> é a quantidade de açúcar no sangue depois de várias horas sem comer. Acima de 120 mg/dl pode indicar diabetes ou pré-diabetes.</p>",
+    chestPainType: "<p><b>Angina</b> é dor ou aperto no peito causado por pouco sangue chegando ao coração.</p><p><b>Típica (TA):</b> tem as características clássicas, como aperto que surge no esforço e melhora no repouso.<br><b>Atípica (ATA):</b> tem só parte dessas características.<br><b>Não anginosa (NAP):</b> dor no peito que não parece vir do coração.<br><b>Assintomático (ASY):</b> sem dor no peito.</p>",
+    exerciseAngina: "<p>Dor ou aperto no peito que aparece durante um esforço físico, como no teste da esteira.</p>",
+    restingECG: "<p><b>ECG (eletrocardiograma)</b> é o exame que registra a atividade elétrica do coração.</p><p><b>Normal:</b> sem alterações.<br><b>Anormalidade ST-T:</b> alteração em trechos do traçado chamados onda T e segmento ST.<br><b>Hipertrofia (LVH):</b> a parede do lado esquerdo do coração está mais grossa que o normal.</p>",
+    sTSlope: "<p>O <b>segmento ST</b> é um trecho do traçado do ECG. No pico do exercício ele pode subir (<b>ascendente</b>), ficar reto (<b>plana</b>) ou descer (<b>descendente</b>). Plana e descendente costumam estar mais associadas a problemas no coração.</p>",
+  };
+  const tipBtn = (n) => TIPS[n] ? '<button type="button" class="q" aria-expanded="false" aria-controls="tip-' + n + '" aria-label="O que significa esta pergunta?">?</button>' : "";
+  const tipBox = (n) => TIPS[n] ? '<div class="tip" id="tip-' + n + '" hidden>' + TIPS[n] + "</div>" : "";
+
   $("fields").innerHTML = FORM.map(([title, fields]) =>
     "<fieldset><legend>" + title + "</legend>" + fields.map((f) => {
       if (f.o) {
-        return '<div class="field"><span class="label" id="l-' + f.n + '">' + f.l + '</span><div class="opts' + (f.two ? " two" : "") + '" role="radiogroup" aria-labelledby="l-' + f.n + '">' +
+        return '<div class="field"><div class="lh"><span class="label" id="l-' + f.n + '">' + f.l + '</span>' + tipBtn(f.n) + '</div>' + tipBox(f.n) + '<div class="opts' + (f.two ? " two" : "") + '" role="radiogroup" aria-labelledby="l-' + f.n + '">' +
           f.o.map(([v, t, s]) => '<label class="opt"><input type="radio" name="' + f.n + '" value="' + v + '"><span><b>' + t + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</span></label>").join("") + "</div></div>";
       }
-      return '<div class="field"><label class="label" for="' + f.n + '">' + f.l + '</label><span class="hint">' + f.h + '</span><div class="num"><input id="' + f.n + '" name="' + f.n +
+      return '<div class="field"><div class="lh"><label class="label" for="' + f.n + '">' + f.l + '</label>' + tipBtn(f.n) + '</div>' + tipBox(f.n) + '<span class="hint">' + f.h + '</span><div class="num"><input id="' + f.n + '" name="' + f.n +
         '" type="number" inputmode="numeric" min="0" max="' + f.max + '" step="1" placeholder="' + f.ph + '"><span>' + f.u + "</span></div></div>";
     }).join("") + "</fieldset>").join("");
+
+  form.addEventListener("click", (e) => {
+    const q = e.target.closest(".q");
+    if (!q) return;
+    const box = $(q.getAttribute("aria-controls")), open = box.hidden;
+    box.hidden = !open;
+    q.setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    form.querySelectorAll(".tip").forEach((t) => { t.hidden = true; });
+    form.querySelectorAll(".q").forEach((b) => b.setAttribute("aria-expanded", "false"));
+  });
 
   function live() {
     const g = (n) => form.elements[n].value;
@@ -461,13 +491,11 @@
       amp.map(([n, a]) => '<div class="rk"><b>' + n + '</b><div class="bar"><i style="width:' + (a / amp[0][1] * 100).toFixed(1) + '%"></i></div><span class="v">' + a.toFixed(2).replace(".", ",") + "</span></div>").join("");
   })();
 
-  
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
     document.querySelector(".main").dataset.tab = b.dataset.tab;
     document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
     window.scrollTo({ top: 0 });
   }));
-
 
   let history = [];
   try { history = JSON.parse(sessionStorage.getItem("n2_hist")) || []; } catch (_) {}
